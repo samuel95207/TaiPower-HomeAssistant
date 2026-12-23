@@ -31,6 +31,10 @@ class BrowserWorker:
         holder: dict = {}
         self._queue.put((fn, done, holder))
         if not done.wait(timeout):
+            # Nobody is waiting for the result any more: don't let the worker
+            # start it later, or a slow stretch (e.g. repeated login failures)
+            # builds a backlog that keeps every new request timing out.
+            holder["abandoned"] = True
             raise TimeoutError(f"Browser job timed out after {timeout}s")
         if "error" in holder:
             raise holder["error"]
@@ -73,6 +77,9 @@ class BrowserWorker:
 
         while True:
             fn, done, holder = self._queue.get()
+            if holder.get("abandoned"):
+                done.set()
+                continue
             try:
                 try:
                     ensure()

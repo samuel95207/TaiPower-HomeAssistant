@@ -1,5 +1,6 @@
 """Authentication helpers: Camoufox/Playwright sessions and Taipower login."""
 import os
+import platform
 import sys
 import time
 from pathlib import Path
@@ -40,7 +41,13 @@ class CamoufoxSession:
     def __init__(self, headless: bool = True):
         from camoufox.sync_api import Camoufox
 
-        self.camoufox = Camoufox(headless=headless)
+        # Claim the host's real OS. Camoufox otherwise picks a random identity
+        # (Windows/macOS/Linux) and, when it differs from the host, adds canvas
+        # noise that Cloudflare flags: in the Linux add-on container a foreign
+        # identity got a Turnstile token in ~4 of 5 tries (often only after an
+        # interactive challenge), a Linux one in 5 of 5, invisibly, in ~7s.
+        host_os = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}.get(platform.system())
+        self.camoufox = Camoufox(headless=headless, **({"os": host_os} if host_os else {}))
         self.browser = None
         self.context = None
 
@@ -137,6 +144,33 @@ def click_turnstile_widget(page, retries: int = 3) -> bool:
     return False
 
 
+def solve_turnstile(page, timeout: int = 90, reclick_every: int = 15) -> Optional[str]:
+    """Get a Turnstile token, clicking the checkbox if Cloudflare asks for one.
+
+    Cloudflare often passes the browser without interaction, so first give it
+    a moment. Before clicking, blur the focused input: on this site the
+    password field shows a hint line only while focused, so the mousedown's
+    blur removes it and the widget jumps ~50px up — the mouseup then lands
+    below the checkbox and no click registers (the checkbox only gets focus).
+    Re-measure after the layout settles, and re-click while no token arrives.
+    """
+    token = wait_for_turnstile_token(page, timeout=5)
+    if token:
+        return token
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            page.evaluate("document.activeElement && document.activeElement.blur()")
+        except Exception:
+            pass
+        time.sleep(1)
+        click_turnstile_widget(page)
+        token = wait_for_turnstile_token(page, timeout=min(reclick_every, max(1, deadline - time.time())))
+        if token:
+            return token
+    return None
+
+
 def is_logged_in(page) -> bool:
     """Cheap probe: the portal home shows the AMI dashboard link when authed."""
     try:
@@ -177,8 +211,7 @@ def login(page, user: str, password: str, attempts: int = 3) -> bool:
                 pass
             time.sleep(3)
 
-            click_turnstile_widget(page)
-            token = wait_for_turnstile_token(page, timeout=90)
+            token = solve_turnstile(page)
 
             if not token:
                 print(f"Turnstile produced no token (attempt {attempt + 1}/{attempts})",
@@ -262,6 +295,7 @@ __all__ = [
     "load_credentials",
     "open_context",
     "wait_for_turnstile_token",
+    "solve_turnstile",
     "click_turnstile_widget",
     "login",
     "interactive_setup",

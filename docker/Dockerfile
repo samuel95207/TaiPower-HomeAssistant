@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN pip install --no-cache-dir \
     python-dotenv \
-    "camoufox[geoip]" \
+    "camoufox[geoip]==0.5.11" \
     fastapi \
     uvicorn \
     requests

@@ -1,5 +1,5 @@
 name: Taipower AMI
-version: "0.7.0"
+version: "0.7.1"
 slug: taipower_ami
 description: Taipower AMI scraper HTTP API (Camoufox)
 url: https://github.com/samuel95207/TaiPower-HomeAssistant
