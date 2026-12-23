@@ -47,6 +47,17 @@ except ImportError:
     _MEAN_NONE = {"has_mean": False}
     _MEAN_ARITHMETIC = {"has_mean": True}
 
+# HA 2026.x requires unit_class in statistics metadata (writes without it are
+# rejected with "Statistics metadata must specify unit_class"). Older versions
+# ignore the extra key. Currency has no unit class.
+try:
+    from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter
+
+    _UNIT_ENERGY = EnergyConverter.UNIT_CLASS
+    _UNIT_POWER = PowerConverter.UNIT_CLASS
+except ImportError:
+    _UNIT_ENERGY, _UNIT_POWER = "energy", "power"
+
 
 def _energy_id(custno: str) -> str:
     return f"{DOMAIN}:{custno}_energy"
@@ -218,6 +229,7 @@ class TaipowerAmiCoordinator(DataUpdateCoordinator[dict]):
             source=DOMAIN,
             statistic_id=_energy_id(custno),
             unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            unit_class=_UNIT_ENERGY,
             **_MEAN_NONE,
         )
 
@@ -228,6 +240,7 @@ class TaipowerAmiCoordinator(DataUpdateCoordinator[dict]):
             source=DOMAIN,
             statistic_id=_power_id(custno),
             unit_of_measurement="kW",
+            unit_class=_UNIT_POWER,
             **_MEAN_ARITHMETIC,
         )
 
@@ -238,6 +251,7 @@ class TaipowerAmiCoordinator(DataUpdateCoordinator[dict]):
             source=DOMAIN,
             statistic_id=_cost_id(custno),
             unit_of_measurement="TWD",
+            unit_class=None,
             **_MEAN_NONE,
         )
 
@@ -248,6 +262,7 @@ class TaipowerAmiCoordinator(DataUpdateCoordinator[dict]):
             source=DOMAIN,
             statistic_id=_bill_id(custno),
             unit_of_measurement="TWD",
+            unit_class=None,
             **_MEAN_NONE,
         )
 
